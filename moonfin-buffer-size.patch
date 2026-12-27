@@ -1,0 +1,179 @@
+diff --git a/lib/l10n/app_en.arb b/lib/l10n/app_en.arb
+index 74be7e7..3dc8e36 100644
+--- a/lib/l10n/app_en.arb
++++ b/lib/l10n/app_en.arb
+@@ -21113,5 +21113,7 @@
+     "audioRedetectSubtitle": "Re-run audio detection and reset to the recommended settings.",
+     "@audioRedetectSubtitle": {
+         "description": "Audio settings: subtitle of the re-detect tile"
+-    }
++    },
++    "bufferSize": "Buffer Size",
++    "bufferSizeDescription": "Memory used to buffer video in the ExoPlayer (Media3) player. Higher values help with high bitrates and unstable networks. The limit depends on the device's memory."
+ }
+diff --git a/lib/l10n/app_pt.arb b/lib/l10n/app_pt.arb
+index 491fc42..eed52dc 100644
+--- a/lib/l10n/app_pt.arb
++++ b/lib/l10n/app_pt.arb
+@@ -9536,5 +9536,7 @@
+     "avatarPickerNow": "Agora",
+     "@avatarPickerNow": {
+         "description": "Caption under the current profile picture in the avatar picker, beside the new one"
+-    }
++    },
++    "bufferSize": "Tamanho do buffer",
++    "bufferSizeDescription": "Memória usada para o buffer de vídeo no player ExoPlayer (Media3). Valores maiores ajudam com bitrate alto e rede instável. O limite depende da memória do aparelho."
+ }
+diff --git a/lib/l10n/app_pt_BR.arb b/lib/l10n/app_pt_BR.arb
+index 87edff4..d21fb23 100644
+--- a/lib/l10n/app_pt_BR.arb
++++ b/lib/l10n/app_pt_BR.arb
+@@ -15313,5 +15313,7 @@
+     "stillWatchingPromptDescription": "Perguntar para continuar assistindo após X episódios consecutivos.",
+     "@stillWatchingPromptDescription": {
+         "description": "Settings: description of the Still Watching Prompt"
+-    }
++    },
++    "bufferSize": "Tamanho do buffer",
++    "bufferSizeDescription": "Memória usada para o buffer de vídeo no player ExoPlayer (Media3). Valores maiores ajudam com bitrate alto e rede instável. O limite depende da memória do aparelho."
+ }
+diff --git a/lib/playback/media3_player_backend.dart b/lib/playback/media3_player_backend.dart
+index ffb921d..64a3fce 100644
+--- a/lib/playback/media3_player_backend.dart
++++ b/lib/playback/media3_player_backend.dart
+@@ -1495,6 +1495,9 @@ class Media3PlayerBackend extends PlayerBackend
+       'bufferAheadSeconds': bufferAheadSeconds(
+         _prefs.get(UserPreferences.bufferAhead),
+       ),
++      // 'default' sends 0, which keeps the automatic memory budget.
++      'bufferSizeMb':
++          int.tryParse(_prefs.get(UserPreferences.bufferSizeMb)) ?? 0,
+       'sourceBitrate': payload['sourceBitrate'],
+       'normalizationGainDb': normalizationGainDb,
+       'skipSilenceEnabled': _skipSilenceEnabled,
+diff --git a/lib/preference/user_preferences.dart b/lib/preference/user_preferences.dart
+index fe07d90..a3d8918 100644
+--- a/lib/preference/user_preferences.dart
++++ b/lib/preference/user_preferences.dart
+@@ -2842,6 +2842,11 @@ class UserPreferences extends ChangeNotifier {
+     defaultValue: 'default',
+   );
+ 
++  static final bufferSizeMb = Preference(
++    key: 'buffer_size_mb',
++    defaultValue: 'default',
++  );
++
+   static final mediaQueuingEnabled = Preference(
+     key: 'pref_enable_tv_queuing',
+     defaultValue: true,
+diff --git a/lib/ui/screens/settings/panel/quality_decoding_screen.dart b/lib/ui/screens/settings/panel/quality_decoding_screen.dart
+index ee55ec3..1ebbe33 100644
+--- a/lib/ui/screens/settings/panel/quality_decoding_screen.dart
++++ b/lib/ui/screens/settings/panel/quality_decoding_screen.dart
+@@ -62,6 +62,18 @@ class _QualityDecodingScreen extends StatelessWidget {
+                     'whole': l10n.bufferAheadWholeVideo,
+                   },
+                 ),
++              if (PlatformDetection.isAndroid)
++                StringPickerPreferenceTile(
++                  preference: UserPreferences.bufferSizeMb,
++                  title: l10n.bufferSize,
++                  description: l10n.bufferSizeDescription,
++                  icon: Icons.memory,
++                  options: {
++                    'default': l10n.defaultLabel,
++                    for (final mb in const [50, 100, 150, 200, 250, 300, 400, 500, 750])
++                      '$mb': '$mb MB',
++                  },
++                ),
+               if (liveTvOnAnySignedInServer())
+                 SwitchPreferenceTile(
+                   preference: UserPreferences.liveTvDirectPlayEnabled,
+diff --git a/lib/ui/screens/settings/panel/settings_search_index.dart b/lib/ui/screens/settings/panel/settings_search_index.dart
+index 813c23e..e9a5035 100644
+--- a/lib/ui/screens/settings/panel/settings_search_index.dart
++++ b/lib/ui/screens/settings/panel/settings_search_index.dart
+@@ -1905,6 +1905,13 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
+       '1080p',
+       'transcode',
+     ]),
++    if (PlatformDetection.isAndroid)
++      quality.leaf(
++        'buffer_size_mb',
++        l10n.bufferSize,
++        subtitle: l10n.bufferSizeDescription,
++        keywords: ['buffer', 'memory', 'mb', 'cache'],
++      ),
+     if (!PlatformDetection.isWeb)
+       quality.leaf(
+         'buffer_ahead',
+diff --git a/packages/moonfin_native_video/android/src/main/kotlin/org/moonfin/nativevideo/Media3VideoView.kt b/packages/moonfin_native_video/android/src/main/kotlin/org/moonfin/nativevideo/Media3VideoView.kt
+index 254b960..618111b 100644
+--- a/packages/moonfin_native_video/android/src/main/kotlin/org/moonfin/nativevideo/Media3VideoView.kt
++++ b/packages/moonfin_native_video/android/src/main/kotlin/org/moonfin/nativevideo/Media3VideoView.kt
+@@ -812,6 +812,7 @@ class Media3VideoView(
+         // window undoes that pause, past it the pause is left as it is.
+         private const val ROUTE_FLAP_RESUME_MS = 10_000L
+         private const val MAX_TARGET_BUFFER_BYTES = 384L * 1024 * 1024
++        private const val LARGE_HEAP_BYTES = 512L * 1024 * 1024
+         // A misread wrap jumps the head clock six hours or more, so an hour
+         // of slack can never swallow one.
+         private const val AUDIO_CLOCK_CORRUPTION_MARGIN_MS = 3_600_000L
+@@ -1740,6 +1741,9 @@ class Media3VideoView(
+     // budget and BufferAheadPlan.WHOLE for the whole video.
+     private var bufferAheadSeconds = 0
+     private var loadControlBufferAheadSeconds = 0
++    // Memory buffer chosen in settings, in MB. 0 keeps the automatic budget.
++    private var bufferSizeMb = 0
++    private var loadControlBufferSizeMb = 0
+     private var currentSourceBitrate = 0L
+     private var bufferAheadSource: BufferAheadSource? = null
+     // One per player: it tracks sessions against a player's own timeline, so
+@@ -2166,9 +2170,16 @@ class Media3VideoView(
+         // loader fill the heap and die on a segment allocation before the
+         // byte ceiling can ever trip.
+         val maxHeapBytes = Runtime.getRuntime().maxMemory()
+-        val targetBufferBytes = (maxHeapBytes / 3)
+-            .coerceAtMost(MAX_TARGET_BUFFER_BYTES)
++        val automaticBytes = (maxHeapBytes / 3).coerceAtMost(MAX_TARGET_BUFFER_BYTES)
++        // A chosen size is still held under a share of the heap, so a large
++        // value on a small device cannot run the app out of memory.
++        val heapShare = if (maxHeapBytes < LARGE_HEAP_BYTES) 0.5 else 0.7
++        val chosenBytes = (bufferSizeMb * 1024L * 1024L)
++            .coerceAtMost((maxHeapBytes * heapShare).toLong())
++        loadControlBufferSizeMb = bufferSizeMb
++        val targetBufferBytes = (if (bufferSizeMb > 0) chosenBytes else automaticBytes)
+             .coerceAtLeast(DefaultLoadControl.DEFAULT_MIN_BUFFER_SIZE.toLong())
++            .coerceAtMost(Int.MAX_VALUE.toLong())
+             .toInt()
+         // The stock allocator, held so the stats overlay can read its fill.
+         val allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
+@@ -2202,6 +2213,7 @@ class Media3VideoView(
+                 "maxHeapBytes" to maxHeapBytes,
+                 "lowRam" to isLowRamDevice,
+                 "bufferAheadSeconds" to ahead,
++                "bufferSizeMb" to bufferSizeMb,
+             ),
+         )
+         return builder.build()
+@@ -3900,9 +3912,18 @@ class Media3VideoView(
+         } else {
+             0
+         }
++        bufferSizeMb = if (role == "main" && !isAudio && !isPreview) {
++            (args["bufferSizeMb"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
++        } else {
++            0
++        }
+         currentSourceBitrate = (args["sourceBitrate"] as? Number)?.toLong() ?: 0L
+         // The load control is built with the player, so a new choice needs one.
+-        if (loadControlBufferAheadSeconds != bufferAheadSeconds) decoderPreferenceDirty = true
++        if (loadControlBufferAheadSeconds != bufferAheadSeconds ||
++            loadControlBufferSizeMb != bufferSizeMb
++        ) {
++            decoderPreferenceDirty = true
++        }
+         if (SourceRebuildPolicy.shouldRebuild(
+                 playerHasLoadedSource = playerHasLoadedSource,
+                 mediaTypeChanged = mediaTypeChanged,
