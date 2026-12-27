@@ -63,7 +63,7 @@ index 87edff4..d21fb23 100644
 +    "bufferSizeDescription": "Memória usada para o buffer de vídeo no player ExoPlayer (Media3). Valores maiores ajudam com bitrate alto e rede instável. O limite depende da memória do aparelho."
  }
 diff --git a/lib/playback/media3_player_backend.dart b/lib/playback/media3_player_backend.dart
-index ffb921d..64a3fce 100644
+index ffb921d..743f0e8 100644
 --- a/lib/playback/media3_player_backend.dart
 +++ b/lib/playback/media3_player_backend.dart
 @@ -1495,6 +1495,9 @@ class Media3PlayerBackend extends PlayerBackend
@@ -76,6 +76,36 @@ index ffb921d..64a3fce 100644
        'sourceBitrate': payload['sourceBitrate'],
        'normalizationGainDb': normalizationGainDb,
        'skipSilenceEnabled': _skipSilenceEnabled,
+@@ -1679,7 +1682,7 @@ class Media3PlayerBackend extends PlayerBackend
+     // Night Mode turns passthrough off, so the server profile has to match.
+     final bitstream = !_prefs.get(UserPreferences.audioNightMode);
+ 
+-    return DeviceProfileBuilder.build(
++    final profile = DeviceProfileBuilder.build(
+       maxBitrateMbps: maxBitrate,
+       audioCapabilityProfile: audioCapabilityProfile,
+       audioFallbackCodec: _prefs.resolveAudioFallbackCodec(),
+@@ -1754,6 +1757,20 @@ class Media3PlayerBackend extends PlayerBackend
+       hlsCopyPlaysAsPlainHevc: true,
+       mpegTsSplitsEac3Substreams: true,
+     );
++    // Opus copied into HLS fMP4 makes ExoPlayer fail with "Top bit not zero"
++    // on some files, so ask the server to re-encode it when transcoding.
++    // Direct play of Opus is not affected.
++    for (final transcoding in profile['TranscodingProfiles'] as List) {
++      if (transcoding is Map &&
++          transcoding['Container'] == 'mp4' &&
++          transcoding['Protocol'] == 'hls') {
++        transcoding['AudioCodec'] = '${transcoding['AudioCodec']}'
++            .split(',')
++            .where((codec) => codec != 'opus')
++            .join(',');
++      }
++    }
++    return profile;
+   }
+ 
+   @override
 diff --git a/lib/preference/user_preferences.dart b/lib/preference/user_preferences.dart
 index fe07d90..a3d8918 100644
 --- a/lib/preference/user_preferences.dart
