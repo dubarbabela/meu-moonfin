@@ -1,3 +1,15 @@
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+index e777c84..50570c4 100644
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -21,6 +21,7 @@
+     <application
+         android:label="${appName}"
+         android:name=".MoonfinApplication"
++        android:largeHeap="true"
+         android:icon="@mipmap/ic_launcher"
+         android:allowBackup="false"
+         android:requestLegacyExternalStorage="true"
 diff --git a/lib/l10n/app_en.arb b/lib/l10n/app_en.arb
 index 74be7e7..3dc8e36 100644
 --- a/lib/l10n/app_en.arb
