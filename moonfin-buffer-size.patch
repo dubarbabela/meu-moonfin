@@ -1,3 +1,16 @@
+diff --git a/android/app/build.gradle.kts b/android/app/build.gradle.kts
+index 2725367..be54593 100644
+--- a/android/app/build.gradle.kts
++++ b/android/app/build.gradle.kts
+@@ -72,7 +72,7 @@ android {
+             versionName = flutter.versionName
+             ndk { abiFilters += abis }
+             manifestPlaceholders["appName"] =
+-                if (testIdSuffix.isEmpty()) baseAppName else "$baseAppName Test"
++                if (testIdSuffix.isEmpty()) baseAppName else "$baseAppName Buffed"
+         }
+         create("mobile-beta") {
+             dimension = "device"
 diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
 index e777c84..50570c4 100644
 --- a/android/app/src/main/AndroidManifest.xml
