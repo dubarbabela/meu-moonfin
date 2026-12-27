@@ -1,0 +1,58 @@
+name: Compilar Moonfin
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Baixar o patch deste repositório
+        uses: actions/checkout@v5
+
+      - name: Baixar o código do Moonfin
+        uses: actions/checkout@v5
+        with:
+          repository: Moonfin-Client/Moonfin-Core
+          ref: f3191828478cb94901531c079645fcc186bd1a65
+          path: moonfin
+
+      - name: Aplicar o patch
+        working-directory: moonfin
+        run: git apply --verbose ../moonfin-buffer-size.patch
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+
+      - name: Limitar a memória do Gradle
+        run: |
+          mkdir -p ~/.gradle
+          cat >> ~/.gradle/gradle.properties <<'PROPS'
+          org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G -XX:ReservedCodeCacheSize=256m
+          kotlin.daemon.jvmargs=-Xmx2G
+          PROPS
+
+      - name: Compilar o APK
+        working-directory: moonfin
+        env:
+          MOONFIN_TEST_ID_SUFFIX: .hwtest
+        run: |
+          flutter pub get
+          flutter build apk --release --flavor mobile
+
+      - name: Guardar o APK para download
+        uses: actions/upload-artifact@v6
+        with:
+          name: moonfin-buffer
+          path: moonfin/build/app/outputs/flutter-apk/app-mobile-release.apk
+          if-no-files-found: error
